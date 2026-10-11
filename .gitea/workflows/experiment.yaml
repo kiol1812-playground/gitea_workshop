@@ -1,0 +1,84 @@
+name: Lab Experiment Pipeline
+
+on:
+  # push:
+  #   branches: ["master"]
+  workflow_dispatch:
+    inputs:
+      epochs:
+        description: "Training Epochs"
+        required: true
+        default: "100"
+      learning_rate:
+        description: "Learning Rate"
+        required: true
+        default: "0.001"
+      model_type:
+        description: "Select Model Type"
+        required: true
+        default: "resnet50"
+        type: choice
+        options:
+          - resnet50
+          - vgg16
+          - custom_cnn
+
+jobs:
+  run-experiment:
+    runs-on: lab-gpu-server
+
+    steps:
+      - name: 0. Check resources
+        run: |
+          echo "Check CPU, RAM, VRAM"
+          MAX_WAIT_TIME=300   # 300s
+          WAIT_INTERVAL=60    # check again per 60s
+          VRAM_THRESHOLD=1000 # if >= threshold, mean someone are using GPU
+          ELASPED=0
+          while [ $ELASPED -lt $MAX_WAIT_TIME ]; do
+            CURRENT_VRAM=$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits | awk '{s+=$1} END {print s}')
+            if [ "$CURRENT_VRAM" -lt "$VRAM_THRESHOLD" ]; then
+              echo "VRAML ${CURRENT_VRAM}MB <= threshold ${VRAM_THRESHOLD}"
+              break;
+            else
+              echo "GPU been using, wait ${WAIT_INTERVAL}s..."
+              sleep $WAIT_INTERVAL
+              ELAPSED=$((ELAPSED + WAIT_INTERVAL))
+            fi
+          done
+
+          echo "[Info]"
+          echo "Free VRAM: $(nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits | awk '{print $1}') MiB"
+          echo "CPU Load: $(uptime | awk -F'load average:' '{print $2}' | awk -F',' '{print $1}' | awk '{printf "%.0f", $1 * 100 / '$(nproc)'}')%"
+          echo "FREE RAM: $(free -m | awk '/^Mem:/{print $7}') MiB"
+          echo "Process the task..."
+
+      - name: 1. Check out repository code
+        uses: actions/checkout@v4
+
+      - name: 2. Install and Setup UV
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+
+      - name: 3. Install dependency
+        run: |
+          uv sync
+
+      - name: 4. run experiments
+        env:
+          WANDB_API_KEY: ${{ vars.WANDB_API_KEY }}
+          WANDB_BASE_URL: "http://ip:port" # !!! TODO !!!
+          EPOCHS: ${{ gitea.event.inputs.epochs || 100 }}
+          LR: ${{ gitea.event.inputs.learning_rate || 0.001 }}
+          MODEL: ${{ gitea.event.inputs.model_type || 'resnet50' }}
+        run: |
+          source .venv/bin/activate
+          echo "Start training $MODEL (Epochs: $EPOCHS, LR: $LR)"
+          python src/train.py --epochs $EPOCHS --lr $LR --model $MODEL
+
+      - name: 5. Save and Upload Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: experiment-results-${{ gitea.run_id }}
+          path: results/
