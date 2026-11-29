@@ -14,13 +14,19 @@ def main():
     parser.add_argument("--model", type=str, default="resnet50")
     args = parser.parse_args()
 
-    # Without a key the run is still recorded, offline, instead of failing.
-    if os.environ.get("WANDB_API_KEY"):
-        print("[Info] 偵測到 WANDB_API_KEY，紀錄會上傳到實驗室的 W&B")
-        mode = "online"
-    else:
+    # Upload only with both the key (secret) and the lab server address (variable);
+    # otherwise record offline. An empty WANDB_BASE_URL would make wandb fail outright.
+    if not os.environ.get("WANDB_BASE_URL"):
+        os.environ.pop("WANDB_BASE_URL", None)
+    if not os.environ.get("WANDB_API_KEY"):
         print("[Warn] 沒有 WANDB_API_KEY（請在 Gitea 個人設定 > Actions > Secrets 新增），改用離線紀錄")
         mode = "offline"
+    elif not os.environ.get("WANDB_BASE_URL"):
+        print("[Warn] 沒有 WANDB_BASE_URL（請管理員在 Gitea 網站管理 > Actions > Variables 設定），改用離線紀錄")
+        mode = "offline"
+    else:
+        print("[Info] 偵測到 W&B 設定，紀錄會上傳到實驗室的 W&B")
+        mode = "online"
 
     run = wandb.init(
         project="gitea-lab-pipeline",
