@@ -20,3 +20,11 @@
 - 把 `src/train.py` 的模擬迴圈換成真正的訓練程式，依實際用量調整 `vram`。
 - 在 workflow 的 `inputs:` 加參數（`description`、`required`、`default`，型別可用 `choice`、`boolean`），再用 `--參數` 傳給 `train.py`。
 - 主機上直接跑短測試時，用 `GPU=4G uv run src/train.py` 保留 GPU。
+
+## 依賴套件的 cache
+
+所有人的 job 共用實驗室主機上同一份 uv cache，別人下載過的套件（例如 PyTorch）不用再下載，第一次執行也會比較快。
+
+- workflow 裡 `setup-uv` 的 `cache-local-path: /uv-cache` 要保留，每個專案都是同一行，不用修改。少了它不會出錯，但每次都會重新下載。
+- 不要加 `enable-cache: true`：它會把 cache 打包上傳，還會在 job 結束後清掉共用的 cache。
+- 想確認有沒有用到共用 cache，可以在 `uv sync` 前加一行 `uv cache dir`，log 應該印出 `/uv-cache`。

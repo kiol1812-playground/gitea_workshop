@@ -35,8 +35,10 @@ jobs:
 
       - name: 2. Install and Setup UV
         uses: astral-sh/setup-uv@v3
+        # The lab's shared uv cache, mounted into every job by the runner. Keep
+        # this line and leave enable-cache off, or it would empty the cache.
         with:
-          enable-cache: true
+          cache-local-path: /uv-cache
 
       - name: 3. Install dependency
         run: uv sync
